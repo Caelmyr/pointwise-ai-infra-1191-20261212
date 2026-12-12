@@ -42,6 +42,9 @@ class Workbench:
             "complete": lambda data: self.device.complete(data["ticket"]),
             "read": lambda data: self.device.status(data["ticket"]),
             "receipts": lambda data: self.device.history(data["board"], data.get("limit", 50), data.get("after")),
+            "ledger": lambda data: self.device.accounting(
+                data["board"], data.get("limit", 100), data.get("after"), data.get("ticket"),
+            ),
         }
 
     def show_fit(self, data):
@@ -50,7 +53,7 @@ class Workbench:
 
     def compile(self, data):
         size = integer(data.get("block_size", 256), "block size", minimum=1, maximum=100000)
-        return self.cabinet.compile(data["run"], size)
+        return self.cabinet.compile(data["run"], size, data.get("plan", "axis"))
 
     def action(self, name, request):
         operation = self.dispatch.get(name)

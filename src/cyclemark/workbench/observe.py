@@ -35,26 +35,50 @@ def call(workbench, name, **input):
 
 
 def open_fixture(workbench):
+    """Split the tail, add a masked slot, and replay old positions out of order."""
     call(workbench, "open", run="nightly", policy={"domain": DOMAIN.to_wire()})
-    block = envelope("nightly", "collector", SAMPLE[:3] + [None], mask=[True, True, True, False])
+    head = envelope("nightly", "collector", SAMPLE[:3] + [None], mask=[True, True, True, False])
     tail = envelope("nightly", "collector", SAMPLE[3:], offset=3, producer="retry")
-    return call(workbench, "ingest", blocks=[tail, block, block])
+    return call(workbench, "ingest", blocks=[tail, head, head, tail])
 
 
 def demo(path):
     with closing(Store(path)) as store:
         bench = Workbench(store)
         upload = open_fixture(bench)
-        program = call(bench, "compile", run="nightly")
-        reference = program["image"]["id"]
+        report = call(bench, "fit", run="nightly")
+        axis = call(bench, "compile", run="nightly", plan="axis")["image"]
+        joint = call(bench, "compile", run="nightly", plan="joint")["image"]
         board = call(bench, "configure", board="edge-1", capability={"fast": 1, "review": 2})
-        install = call(bench, "install", board="edge-1", generation=board["generation"], image=reference)
+        call(bench, "install", board="edge-1", generation=board["generation"], image=axis["id"])
         request = {"channel": "fast", "x": 1, "z": -1, "tolerance": 2}
-        call(bench, "prepare", board="edge-1", ticket="handoff", request=request)
-        completed = call(bench, "complete", ticket="handoff")
+        call(bench, "prepare", board="edge-1", ticket="axis-handoff", request=request)
+        axis_delivery = call(bench, "complete", ticket="axis-handoff")
+        call(bench, "install", board="edge-1", generation=board["generation"], image=joint["id"])
+        call(bench, "prepare", board="edge-1", ticket="joint-handoff",
+             request={"channel": "review", "x": 1, "z": -1, "tolerance": 0})
+        joint_delivery = call(bench, "complete", ticket="joint-handoff")
     with closing(Store(path)) as store:
-        replay = call(Workbench(store), "read", ticket="handoff")
-    return {"upload": upload, "installed": install, "completed": completed, "reopened": replay == completed}
+        replay = Workbench(store)
+        reopened = call(replay, "read", ticket="axis-handoff")
+        joint_reopened = call(replay, "read", ticket="joint-handoff")
+        ledger = call(replay, "ledger", board="edge-1")["entries"]
+    return {
+        "upload": upload,
+        "report": {
+            "axis": report["fit"]["slope"],
+            "joint": report["joint"]["coefficients"],
+            "reference_error": report["reference_error"],
+            "snapshot": report["snapshot"],
+        },
+        "axis_image": axis["id"],
+        "joint_image": joint["id"],
+        "axis_delivery": axis_delivery["decision"],
+        "joint_delivery": joint_delivery["decision"],
+        "completed": axis_delivery,
+        "reopened": reopened == axis_delivery and joint_reopened == joint_delivery,
+        "ledger": ledger,
+    }
 
 
 def sample_rows(count):

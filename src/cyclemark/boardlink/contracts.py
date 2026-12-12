@@ -62,6 +62,8 @@ class Outcome:
     profile: int
     cycles: int
     value: Fraction | None = None
+    mode: str | None = None
+    reference_error: Fraction | None = None
 
     def to_wire(self):
         return {
@@ -70,5 +72,9 @@ class Outcome:
             "image": self.image,
             "profile": self.profile,
             "cycles": self.cycles,
+            "mode": self.mode,
+            "reference_error": (
+                None if self.reference_error is None else wire_number(self.reference_error)
+            ),
             "value": wire_number(self.value) if self.value is not None else None,
         }

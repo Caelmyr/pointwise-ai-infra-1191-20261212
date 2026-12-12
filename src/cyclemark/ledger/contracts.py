@@ -38,6 +38,14 @@ SCHEMA = """
         decision TEXT
     );
     CREATE INDEX IF NOT EXISTS requests_by_board ON requests(board, ticket);
+    CREATE TABLE IF NOT EXISTS accounting (
+        ticket TEXT PRIMARY KEY REFERENCES requests(ticket),
+        board TEXT NOT NULL REFERENCES boards(board),
+        image TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        cycles INTEGER NOT NULL,
+        state TEXT NOT NULL
+    );
 """
 
 

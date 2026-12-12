@@ -23,6 +23,7 @@ OPERATIONS = {
     "complete": ["ticket"],
     "read": ["ticket"],
     "receipts": ["board"],
+    "ledger": ["board"],
 }
 
 

@@ -5,7 +5,18 @@ from ..fitter.service import report
 from ..ledger.contracts import Conflict
 from ..transport.contracts import LayoutError, exact, identity, integer
 from .catalog import applicable, delta, listing
-from .contracts import Manifest, fitted_image
+from .contracts import Manifest, fitted_image, joint_image
+
+
+PLANS = {"axis": fitted_image, "joint": joint_image}
+
+
+def selected_plan(value):
+    if value is None:
+        return "axis"
+    if value not in PLANS:
+        raise LayoutError("unknown correction plan")
+    return value
 
 
 class Cabinet:
@@ -17,12 +28,13 @@ class Cabinet:
         domain = Domain.from_wire(snapshot.run.policy["domain"])
         return report(snapshot, domain, size=block_size)
 
-    def compile(self, run, block_size=256):
+    def compile(self, run, block_size=256, plan="axis"):
+        plan = selected_plan(plan)
         report = self.show_fit(run, block_size=block_size)
-        manifest = fitted_image(report)
+        manifest = PLANS[plan](report)
         payload = manifest.payload()
         self.store.publish(payload["id"], manifest.run, manifest.epoch, payload)
-        return {"image": payload, "fit": report["fit"]}
+        return {"image": payload, "fit": report["fit"], "joint": report["joint"]}
 
     def read(self, reference):
         manifest = self.store.image(identity(reference, "image"))
@@ -71,7 +83,6 @@ class Cabinet:
         return applicable(self.read(reference), cycle_budget, tolerance)
 
 
-
 def check_request(manifest, axis, side):
     if not manifest.domain.contains(axis, side):
         raise LayoutError("request outside image feature domain")
@@ -81,7 +92,9 @@ def explain(payload):
     manifest = Manifest.read(payload)
     return {
         "sample_revision": manifest.epoch,
+        "mode": manifest.mode,
         "instructions": manifest.cycles,
         "coefficients": payload["coefficients"],
-        "error": payload["error"],
+        "reference_error": payload["reference_error"],
+        "reference": payload["reference"],
     }

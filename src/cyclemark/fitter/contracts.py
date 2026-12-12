@@ -1,4 +1,4 @@
-"""Versioned fit inputs and stable, exact one-channel results."""
+"""Versioned fit inputs and stable, exact report contracts."""
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -55,6 +55,41 @@ class AxisMoments:
 
 
 @dataclass(frozen=True)
+class JointMoments:
+    """Weighted sums shared by the axis and joint normal equations."""
+
+    count: int = 0
+    mass: Fraction = Fraction(0)
+    xx: Fraction = Fraction(0)
+    xz: Fraction = Fraction(0)
+    zz: Fraction = Fraction(0)
+    xy: Fraction = Fraction(0)
+    zy: Fraction = Fraction(0)
+    yy: Fraction = Fraction(0)
+
+    def add(self, point):
+        x, z, y, w = point.x, point.z, point.y, point.weight
+        return JointMoments(
+            self.count+1, self.mass+w,
+            self.xx+w*x*x, self.xz+w*x*z, self.zz+w*z*z,
+            self.xy+w*x*y, self.zy+w*z*y, self.yy+w*y*y,
+        )
+
+    def merge(self, other):
+        return JointMoments(
+            self.count+other.count, self.mass+other.mass,
+            self.xx+other.xx, self.xz+other.xz, self.zz+other.zz,
+            self.xy+other.xy, self.zy+other.zy, self.yy+other.yy,
+        )
+
+    def to_wire(self):
+        return {"rows": self.count, **{
+            field: wire_number(getattr(self, field))
+            for field in ("mass", "xx", "xz", "zz", "xy", "zy", "yy")
+        }}
+
+
+@dataclass(frozen=True)
 class AxisFit:
     slope: Fraction | None
     training_error: Fraction | None
@@ -75,5 +110,36 @@ class AxisFit:
             **{
                 name: None if getattr(self, name) is None else wire_number(getattr(self, name))
                 for name in ("slope", "training_error", "square_loss")
+            },
+        }
+
+
+@dataclass(frozen=True)
+class JointFit:
+    first: Fraction | None
+    second: Fraction | None
+    training_error: Fraction | None
+    square_loss: Fraction | None
+    moments: JointMoments
+    reason: str | None
+    determinant: Fraction | None
+
+    @property
+    def available(self):
+        return self.first is not None
+
+    def to_wire(self):
+        return {
+            "model": "joint",
+            "available": self.available,
+            "reason": self.reason,
+            "moments": self.moments.to_wire(),
+            "determinant": None if self.determinant is None else wire_number(self.determinant),
+            "coefficients": (
+                None if not self.available else [wire_number(self.first), wire_number(self.second)]
+            ),
+            **{
+                name: None if getattr(self, name) is None else wire_number(getattr(self, name))
+                for name in ("training_error", "square_loss")
             },
         }

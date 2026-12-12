@@ -1,8 +1,14 @@
 {
   "run": "nightly",
-  "producer": "host-a",
-  "source": "camera-01",
-  "offset": 0,
-  "rows": [{"x": 1, "z": 1, "y": 3, "weight": 2}, null, {"x": -1, "z": 1, "y": -1}],
-  "mask": [true, false, true]
+  "policy": {"domain": {"axis": "2", "side": "1"}},
+  "blocks": [
+    {"run": "nightly", "producer": "host-a", "source": "camera-01", "offset": 0,
+     "rows": [{"x": -1, "z": -1, "y": -3}, {"x": -1, "z": 1, "y": -1},
+              {"x": 1, "z": -1, "y": 1}, null],
+     "mask": [true, true, true, false]},
+    {"run": "nightly", "producer": "host-b", "source": "camera-01", "offset": 3, "stride": 2,
+     "rows": [{"x": 1, "z": 1, "y": 3}, {"x": 2, "z": 1, "y": 5, "weight": 2}]},
+    {"run": "nightly", "producer": "replica", "source": "camera-01", "offset": 2,
+     "rows": [{"axis": 1, "side": -1, "target": 1, "mass": "1"}], "schema": 2}
+  ]
 }

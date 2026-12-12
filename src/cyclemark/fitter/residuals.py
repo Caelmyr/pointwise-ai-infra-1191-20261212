@@ -1,4 +1,4 @@
-"""Source-wise residual accounting for an already fitted coefficient."""
+"""Source-wise residual accounting for already fitted coefficients."""
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -17,19 +17,17 @@ class Support:
     worst: Fraction = Fraction(0)
     worst_key: str | None = None
 
-    def append(self, row, fitted):
-        residual = row.y-row.x*fitted
+    def append(self, residual, mass, key):
         absolute = abs(residual)
         self.count += 1
-        self.mass += row.weight
-        self.signed += row.weight*residual
-        self.absolute += row.weight*absolute
-        self.energy += row.weight*residual*residual
+        self.mass += mass
+        self.signed += mass*residual
+        self.absolute += mass*absolute
+        self.energy += mass*residual*residual
         if residual < 0:
             self.negative += 1
         if residual > 0:
             self.positive += 1
-        key = row.key.text()
         if self.worst_key is None or absolute > self.worst or (absolute == self.worst and key < self.worst_key):
             self.worst = absolute
             self.worst_key = key
@@ -49,19 +47,37 @@ class Support:
         }
 
 
-def breakdown(rows, fit):
-    if not fit.available:
-        return {"state": fit.reason, "sources": {}, "overall": None}
+def _breakdown(rows, residual_of, *, state):
+    if state is not None:
+        return {"state": state, "sources": {}, "overall": None}
     sources = {}
     overall = Support()
     for row in rows:
+        key = row.key.text()
+        residual = residual_of(row)
         summary = sources.get(row.key.source)
         if summary is None:
             summary = sources[row.key.source] = Support()
-        summary.append(row, fit.slope)
-        overall.append(row, fit.slope)
+        summary.append(residual, row.weight, key)
+        overall.append(residual, row.weight, key)
     return {
         "state": "available",
         "overall": overall.serialize(),
         "sources": {name: report.serialize() for name, report in sorted(sources.items())},
     }
+
+
+def breakdown(rows, fit):
+    return _breakdown(
+        rows,
+        lambda row: row.y-row.x*fit.slope,
+        state=None if fit.available else fit.reason,
+    )
+
+
+def joint_breakdown(rows, fit):
+    return _breakdown(
+        rows,
+        lambda row: row.y-fit.first*row.x-fit.second*row.z,
+        state=None if fit.available else fit.reason,
+    )

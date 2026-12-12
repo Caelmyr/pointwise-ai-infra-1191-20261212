@@ -155,6 +155,14 @@ class Store:
                 self.connection.execute(
                     "UPDATE requests SET decision=? WHERE ticket=?", (json_text(result), ticket),
                 )
+                self.connection.execute(
+                    "INSERT OR IGNORE INTO accounting VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        ticket, request.board, result.get("image", request.image),
+                        request.inputs["channel"], int(result.get("cycles", 0)),
+                        result.get("state", "held"),
+                    ),
+                )
             return self.request(ticket)
 
     def images(self, run, max_items):
@@ -172,3 +180,23 @@ class Store:
             (board, after, limit),
         )
         return tuple(RequestRecord.from_row(record) for record in records)
+
+    def ledger(self, board, after="", limit=100, ticket=None):
+        """Re-readable accounting rows persisted in the same transaction as delivery."""
+        self.board(board)
+        if ticket is None:
+            rows = self.connection.execute(
+                "SELECT ticket, image, channel, cycles, state FROM accounting "
+                "WHERE board=? AND ticket>? ORDER BY ticket LIMIT ?",
+                (board, after, limit),
+            )
+        else:
+            rows = self.connection.execute(
+                "SELECT ticket, image, channel, cycles, state FROM accounting "
+                "WHERE board=? AND ticket=? LIMIT 1",
+                (board, ticket),
+            )
+        return tuple(
+            {"ticket": ticket, "image": image, "channel": channel, "cycles": cycles, "state": state}
+            for ticket, image, channel, cycles, state in rows
+        )

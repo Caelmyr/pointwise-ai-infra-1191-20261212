@@ -3,8 +3,11 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from cyclemark.workbench.contracts import MAX_BYTES, read_payload
-from cyclemark.workbench.observe import bench, demo, fuzz
-from cyclemark.workbench.service import respond
+from cyclemark.workbench.observe import SAMPLE, bench, demo, fuzz
+from cyclemark.workbench.service import Workbench, respond
+from cyclemark.ledger.service import Store
+from contextlib import closing
+import json
 
 
 class TestWorkbench(unittest.TestCase):
@@ -51,6 +54,37 @@ class TestWorkbench(unittest.TestCase):
         metrics = bench(9, 1)
         self.assertGreater(metrics["rows_per_second"], 0)
         self.assertGreater(metrics["peak_bytes"], 0)
+
+    def test_http_and_cli_share_one_business_path(self):
+        events = [
+            ("open", {"run": "nightly", "policy": {"domain": {"axis": "2", "side": "1"}}}),
+            ("ingest", {"run": "nightly", "producer": "collector", "source": "collector",
+                        "rows": SAMPLE}),
+            ("fit", {"run": "nightly", "block_size": 2}),
+            ("compile", {"run": "nightly", "plan": "joint"}),
+            ("compile", {"run": "nightly", "plan": "axis"}),
+            ("images", {"run": "nightly"}),
+            ("configure", {"board": "edge-1", "capability": {"fast": 1, "review": 2}}),
+        ]
+        http = []
+        for name, payload in events:
+            http.append(self.send(name, json.dumps(payload).encode()).body)
+        other = Path(self.path).with_name("cli.db")
+        with closing(Store(other)) as store:
+            workbench = Workbench(store)
+            direct = []
+            for name, payload in events:
+                answer = workbench.action(name, payload)
+                self.assertEqual(answer.status, 200)
+                direct.append(answer.body)
+        self.assertEqual(http, direct)
+        self.assertEqual(direct[2]["reference_error"], {"axis": "5/3", "joint": "0"})
+
+    def test_ledger_operation_is_advertised_and_paged(self):
+        operations = respond("/routes", "GET", b"", self.path).body["operations"]
+        self.assertIn("ledger", operations)
+        self.send("open", b'{"run":"r","policy":{"domain":{"axis":"2","side":"1"}}}')
+        self.assertEqual(self.send("ledger", b'{"board":"absent"}').status, 404)
 
     def test_read_only_coverage_reports_empty_stored_run(self):
         self.send("open", b'{"run":"r","policy":{"domain":{"axis":"2","side":"1"}}}')
